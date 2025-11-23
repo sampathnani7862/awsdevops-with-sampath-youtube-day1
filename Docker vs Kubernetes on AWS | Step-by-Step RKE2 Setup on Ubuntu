@@ -1,0 +1,199 @@
+Step-by-step commands
+Docker vs Kubernetes difference
+Docker vs Kubernetes on AWS | Step-by-Step RKE2 Setup on Ubuntu 
+
+1.Introduction 
+Today we’ll understand Docker vs Kubernetes,
+why Kubernetes is important for production,
+and we’ll practically install Docker + RKE2 Kubernetes cluster on AWS EC2 Ubuntu server.
+2.Docker vs Kubernetes (Concept + Interview) 
+
+Docker is a container platform.
+It packages your application + dependencies into a container and runs it.
+
+Problem:
+If the container crashes, it will not auto recover unless you restart manually.
+#Why a running docker container stop
+out of resources 
+heavy traffice
+network
+
+
+Kubernetes – What & Why?
+
+Kubernetes is a container orchestration platform.
+It manages multiple containers, restarts failed containers, balances traffic, and gives High Availability.
+
+Main Features:
+
+Self-healing
+
+Auto-restart
+
+Load balancing
+
+Auto scaling
+
+High Availability (HA)
+
+expmple:Docker is just like a flat in appartment but kubernates is complete appartment.
+
+AWS EC2 Ubuntu server
+
+Instance type: t3.medium
+
+Storage: 30GB
+
+Open ports: 22, 80, 443, 30000–32767
+
+5.Step 1: Install Docker
+Commands:
+# Update system
+sudo apt update
+sudo apt upgrade -y
+
+# Add Docker GPG key
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+| sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+
+# Add Docker repo
+echo \
+"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" \
+| sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+# Install Docker
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+Verify:
+sudo systemctl status docker
+sudo usermod -aG docker ubuntu
+
+
+Then logout & login again.
+
+docker --version
+docker run hello-world
+
+6.Docker Demo (drawback)
+docker run -d --name myweb -p 8080:80 nginx
+docker ps
+curl http://localhost:8080
+
+
+Now stop:
+
+docker stop myweb
+docker ps
+curl http://localhost:8080
+
+
+Output: Connection refused.
+
+
+7.Install Kubernetes (RKE2)
+Explanation:
+
+RKE2 is lightweight Kubernetes distribution this is best only for practice.
+itself has cluster and nodegroup.
+
+Steps:
+# Update OS
+apt update -y && apt upgrade -y
+
+# Disable swap
+swapoff -a
+sed -i '/ swap / s/^/#/' /etc/fstab
+
+# Load kernel modules
+modprobe overlay
+modprobe br_netfilter
+
+# Configure sysctl
+cat <<EOF >/etc/sysctl.d/99-kubernetes-cri.conf
+net.bridge.bridge-nf-call-iptables = 1
+net.bridge.bridge-nf-call-ip6tables = 1
+net.ipv4.ip_forward = 1
+EOF
+
+sysctl --system
+
+# Install RKE2
+curl -sfL https://get.rke2.io | sh -
+
+# Config file
+mkdir -p /etc/rancher/rke2
+
+cat <<EOF >/etc/rancher/rke2/config.yaml
+disable-cloud-controller: true
+EOF
+
+systemctl enable rke2-server
+systemctl start rke2-server
+
+
+Check status:
+
+systemctl status rke2-server
+
+8.Configure kubectl
+export KUBECONFIG=/etc/rancher/rke2/rke2.yaml
+export PATH=$PATH:/var/lib/rancher/rke2/bin
+
+echo 'export KUBECONFIG=/etc/rancher/rke2/rke2.yaml' >> ~/.bashrc
+echo 'export PATH=$PATH:/var/lib/rancher/rke2/bin' >> ~/.bashrc
+source ~/.bashrc
+
+
+Verify:
+
+kubectl get nodes
+kubectl get pods -A
+
+9.Kubernetes Demo – Self Healing
+
+Add alias:
+
+alias k=kubectl
+
+Using Pod (bad method):
+k create ns web
+k run myweb --image=nginx -n web
+k get po -n web
+k delete po myweb -n web
+k get po -n web
+ #Pod gone forever.
+Using Deployment (correct way):
+k create deployment myweb --image=nginx -n web
+k get po -n web
+k delete po <pod-name> -n web
+k get po -n web
+
+
+New pod created automatically = Self-healing.
+
+10. Expose to external world
+k expose deployment myweb --type=NodePort --port=80 -n web
+k get svc -n web
+
+Open browser:
+
+http://<EC2_PUBLIC_IP>:<NODEPORT>
+11.Scale up & down (Auto healing & HA)
+k scale deployment myweb -n web --replicas=3
+k get po -n web
+Delete one pod:
+
+k delete po <pod_name> -n web
+
+ Kubernetes creates a new pod automatically.
+
+Scale down:
+
+k scale deployment myweb -n web --replicas=1
+
+
+***Thanks for watching this videos****
+
